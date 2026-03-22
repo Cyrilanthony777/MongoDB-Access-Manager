@@ -7,9 +7,19 @@ export async function GET() {
   let client;
   try {
     client = await getAuthenticatedClient();
-    const db = client.db(process.env.MONGODB_DB_NAME || 'admin');
+    const configuredDb = process.env.MONGODB_DB_NAME || 'admin';
+    const adminDb = client.db('admin');
 
-    const usersInfo = await db.command({ usersInfo: 1 });
+    // usersInfo: 1 only returns users defined ON that database. Users created
+    // with `use someDb; db.createUser(...)` live in someDb, not admin.
+    // forAllDBs (run on admin) lists every user if the login has permission.
+    let usersInfo;
+    try {
+      usersInfo = await adminDb.command({ usersInfo: { forAllDBs: true } });
+    } catch {
+      const db = client.db(configuredDb);
+      usersInfo = await db.command({ usersInfo: 1 });
+    }
 
     return NextResponse.json({ users: usersInfo.users || [] });
   } catch (error: any) {
